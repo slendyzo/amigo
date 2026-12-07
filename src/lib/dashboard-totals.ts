@@ -1,13 +1,13 @@
 import { spendingEur } from "./expense-spending";
 
-type SpendingRow = Parameters<typeof spendingEur>[0] & { id: string; date: Date | string; status: string; type: string };
+export type SpendingRow = Parameters<typeof spendingEur>[0] & { id: string; date: Date | string; status: string; type: string };
 type IncomeRow = {
   amountEur: unknown; date: Date | string; isRecurring: boolean;
   type?: string; name?: string; currency?: string; bankAccountId?: string | null;
   interval?: string | null; dayOfMonth?: number | null;
 };
 export type AnnualSummary = { income: number; spent: number; net: number };
-const round = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+export const roundEur = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 
 export function yearToDateBounds(asOf: Date) {
   return { gte: new Date(Date.UTC(asOf.getUTCFullYear(), 0, 1)), lte: asOf };
@@ -68,21 +68,32 @@ function incomeThroughDate(incomes: IncomeRow[], asOf: Date): number {
       }
     }
   }
-  return round(total);
+  return roundEur(total);
+}
+
+export function annualSpendingWhere(workspaceId: string, asOf: Date) {
+  return { workspaceId, status: "PAID" as const, date: yearToDateBounds(asOf), type: { not: "INVESTMENT" as const } };
+}
+
+export function annualSpendingRows<T extends SpendingRow>(rows: T[], asOf: Date, transferExpenseIds: Iterable<string>) {
+  const { gte, lte } = yearToDateBounds(asOf);
+  const transfers = new Set(transferExpenseIds);
+  return rows.filter(row => {
+    const date = +new Date(row.date);
+    return row.status === "PAID" && row.type !== "INVESTMENT" && !transfers.has(row.id)
+      && date >= +gte && date <= +lte;
+  });
 }
 
 /** Income through today, including elapsed configured paydays; spending is paid only. */
 export function annualSummary(incomes: IncomeRow[], expenses: SpendingRow[], asOf: Date, transferExpenseIds: Iterable<string> = []): AnnualSummary {
-  const bounds = yearToDateBounds(asOf);
-  const inPeriod = (date: Date | string) => { const value = new Date(date).getTime(); return value >= +bounds.gte && value <= +bounds.lte; };
-  const transfers = new Set(transferExpenseIds);
   const income = incomeThroughDate(incomes, asOf);
-  const spent = round(expenses.filter(row => row.status === "PAID" && row.type !== "INVESTMENT" && !transfers.has(row.id) && inPeriod(row.date)).reduce((sum, row) => sum + spendingEur(row), 0));
-  return { income, spent, net: round(income - spent) };
+  const spent = roundEur(annualSpendingRows(expenses, asOf, transferExpenseIds).reduce((sum, row) => sum + spendingEur(row), 0));
+  return { income, spent, net: roundEur(income - spent) };
 }
 
 export function monthlyBudgetSummary(budget: number | null, spent: number, daysRemaining: number) {
-  const remaining = budget === null ? null : round(budget - spent);
+  const remaining = budget === null ? null : roundEur(budget - spent);
   return {
     remaining,
     over: remaining !== null && remaining < 0,

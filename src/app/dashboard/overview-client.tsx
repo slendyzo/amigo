@@ -23,6 +23,8 @@ import type { AnnualSummary } from "@/lib/dashboard-totals";
 import RailPortfolio from "@/components/dashboard/rail-portfolio";
 import RailRwa from "@/components/dashboard/rail-rwa";
 import RailCategories from "@/components/dashboard/rail-categories";
+import WrappedEntry from "@/components/wrapped/entry";
+import type { WrappedSummary } from "@/lib/amigo-wrapped";
 
 // Lazy load heavy modals to reduce initial bundle size
 const AddTypeSelector = lazy(() => import("@/components/add-type-selector"));
@@ -124,6 +126,7 @@ type Props = {
   initialMonth: number;
   initialYear: number;
   annual: AnnualSummary;
+  wrapped: WrappedSummary | null;
   asOf: string;
   monthlyBudget: number | null;
   monthlySalary: number | null;
@@ -167,6 +170,7 @@ const cardShadow = { boxShadow: "var(--shadow-card)" };
 export default function DashboardOverview({
   userName,
   annual,
+  wrapped,
   asOf,
   initialExpenses,
   initialIncomes,
@@ -638,6 +642,8 @@ export default function DashboardOverview({
               </button>
             </div>
           </motion.section>
+
+          {wrapped && <WrappedEntry summary={wrapped} onAdd={() => setIsSelectorOpen(true)} />}
 
           <motion.section {...sectionMotion(1)}>
             <BudgetOverview monthlyBudget={monthlyBudget} expectedIncome={expectedMonthlyIncome} spent={budgetSpent} annual={annual} asOf={asOf} netWorth={heroNetWorth} />

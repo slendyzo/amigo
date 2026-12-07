@@ -1,4 +1,5 @@
-import { annualIncomeWhere, annualSummary, yearToDateBounds } from "@/lib/dashboard-totals";
+import { annualIncomeWhere, annualSpendingWhere, annualSummary } from "@/lib/dashboard-totals";
+import { buildWrapped, wrappedEdition } from "@/lib/amigo-wrapped";
 import { getActiveWorkspace } from "@/lib/workspace";
 import { spendingEur } from "@/lib/expense-spending";
 import { hasRecordedSalary } from "@/lib/income-classification";
@@ -15,7 +16,7 @@ export const revalidate = 0;
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ skipUsername?: string }>;
+  searchParams: Promise<{ skipUsername?: string; wrapped?: string; edition?: string }>;
 }) {
   const t0 = performance.now();
 
@@ -57,6 +58,9 @@ export default async function DashboardPage({
 
   // Calculate date ranges
   const now = new Date();
+  const edition = wrappedEdition(now);
+  const annualFields = { id: true, amount: true, amountEur: true, date: true, status: true, type: true, splitCount: true, splitData: true, fullyReimbursed: true, projectTotalMode: true } as const;
+  const categoryFields = { select: { id: true, name: true, icon: true, color: true } } as const;
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
   const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
 
@@ -84,6 +88,7 @@ export default async function DashboardPage({
     annualIncomes,
     annualExpenses,
     linkedDeposits,
+    previousEditionExpenses,
   ] = await Promise.all([
     // Projects for filter dropdown
     prisma.project.findMany({
@@ -267,16 +272,25 @@ export default async function DashboardPage({
       select: { amountEur: true, date: true, isRecurring: true, type: true, name: true, currency: true, bankAccountId: true, interval: true, dayOfMonth: true },
     }),
     prisma.expense.findMany({
-      where: { workspaceId: workspace.id, status: "PAID", date: yearToDateBounds(now), type: { not: "INVESTMENT" } },
-      select: { id: true, amount: true, amountEur: true, date: true, status: true, type: true, splitCount: true, splitData: true, fullyReimbursed: true, projectTotalMode: true },
+      where: annualSpendingWhere(workspace.id, now),
+      select: { ...annualFields, category: edition?.currentMonth === 11 ? categoryFields : false },
     }),
     prisma.exchangeDeposit.findMany({
       where: { exchangeConnection: { workspaceId: workspace.id }, linkedExpenseId: { not: null } },
       select: { linkedExpenseId: true },
     }),
+    edition && edition.currentMonth === null ? prisma.expense.findMany({
+      where: annualSpendingWhere(workspace.id, new Date(edition.end)),
+      select: { ...annualFields, category: categoryFields },
+    }) : null,
   ]);
 
-  const annual = annualSummary(annualIncomes, annualExpenses, now, linkedDeposits.flatMap(row => row.linkedExpenseId ? [row.linkedExpenseId] : []));
+  const transfers = linkedDeposits.flatMap(row => row.linkedExpenseId ? [row.linkedExpenseId] : []);
+  const annual = annualSummary(annualIncomes, annualExpenses, now, transfers);
+  const preview = process.env.NODE_ENV === "development" && ["active", "single", "empty"].includes(params.wrapped ?? "");
+  const wrapped = preview
+    ? (await import("@/lib/amigo-wrapped-preview")).wrappedPreview(params.wrapped!, params.edition === "january", now)
+    : edition ? buildWrapped(edition, previousEditionExpenses ?? annualExpenses, transfers) : null;
 
   const tQueries = performance.now();
 
@@ -493,6 +507,7 @@ export default async function DashboardPage({
       initialYear={now.getUTCFullYear()}
       asOf={now.toISOString()}
       annual={annual}
+      wrapped={wrapped}
       monthlyBudget={workspace.monthlyBudget ? Number(workspace.monthlyBudget) : null}
       monthlySalary={workspace.monthlySalary ? Number(workspace.monthlySalary) : null}
       monthlyIncome={monthlyIncome}

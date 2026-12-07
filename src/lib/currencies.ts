@@ -11,6 +11,14 @@ export const CURRENCIES = [
 
 export type Currency = (typeof CURRENCIES)[number];
 
+export function dashboardMoney(value: number, locale: string, signed = false) {
+  return new Intl.NumberFormat(locale, {
+    style: "currency", currency: "EUR", minimumFractionDigits: 0,
+    maximumFractionDigits: Math.abs(value) > 0 && Math.abs(value) < 1 ? 2 : 0,
+    ...(signed ? { signDisplay: "exceptZero" as const } : {}),
+  }).format(value);
+}
+
 export const CURRENCY_SYMBOLS: Record<Currency, string> = {
   EUR: "€",
   USD: "$",

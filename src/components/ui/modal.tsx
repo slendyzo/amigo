@@ -13,7 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { useScrollLock } from "@/hooks/use-scroll-lock";
 import { useVisualViewport } from "@/hooks/use-visual-viewport";
@@ -60,6 +60,7 @@ const SIZES = {
 } as const;
 
 type ModalProps = {
+  ariaLabel?: string;
   isOpen: boolean;
   onClose: () => void;
   children: ReactNode;
@@ -83,6 +84,7 @@ type ModalProps = {
 };
 
 export function Modal({
+  ariaLabel,
   isOpen,
   onClose,
   children,
@@ -96,6 +98,7 @@ export function Modal({
   style,
   zIndexClassName = "z-[60]",
 }: ModalProps) {
+  const reducedMotion = useReducedMotion();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [scrollable, setScrollable] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -170,10 +173,11 @@ export function Modal({
       boxShadow: "var(--shadow-pop)",
       ...style,
     } as CSSProperties,
-    initial: isSheet ? { y: "100%" } : { opacity: 0, scale: 0.96, y: 8 },
+    initial: reducedMotion ? false as const : isSheet ? { y: "100%" } : { opacity: 0, scale: 0.96, y: 8 },
     animate: isSheet ? { y: 0 } : { opacity: 1, scale: 1, y: 0 },
     transition: { duration: isSheet ? 0.33 : 0.28, ease: EASE },
     role: "dialog" as const,
+    "aria-label": ariaLabel,
     "aria-modal": true,
   };
 

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { ArrowUpRight, Wallet } from "lucide-react";
 import { monthlyBudgetSummary, type AnnualSummary } from "@/lib/dashboard-totals";
+import { dashboardMoney } from "@/lib/currencies";
 
 export default function BudgetOverview({ monthlyBudget, expectedIncome, spent, annual, asOf, netWorth }: {
   monthlyBudget: number | null; expectedIncome: number; spent: number;
@@ -19,10 +20,7 @@ export default function BudgetOverview({ monthlyBudget, expectedIncome, spent, a
   const daysRemaining = new Date(Date.UTC(year, date.getUTCMonth() + 1, 0)).getUTCDate() - date.getUTCDate() + 1;
   const budget = monthlyBudget ?? (expectedIncome > 0 ? expectedIncome : null);
   const summary = monthlyBudgetSummary(budget, spent, daysRemaining);
-  const money = (value: number, signed = false) => new Intl.NumberFormat(locale, {
-    style: "currency", currency: "EUR", maximumFractionDigits: Math.abs(value) > 0 && Math.abs(value) < 1 ? 2 : 0, minimumFractionDigits: 0,
-    ...(signed ? { signDisplay: "exceptZero" as const } : {}),
-  }).format(value);
+  const money = (value: number, signed = false) => dashboardMoney(value, locale, signed);
   const exactMoney = (value: number) => new Intl.NumberFormat(locale, { style: "currency", currency: "EUR" }).format(value);
   const yearValue = annualView === "net" ? annual.net : annual.spent;
   const yearColor = annualView === "spent" || annual.net === 0 ? "var(--ink)" : annual.net > 0 ? "var(--positive)" : "var(--negative)";
