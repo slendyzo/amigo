@@ -30,6 +30,8 @@ export type ExpenseStatus = "PAID" | "PENDING";
 
 export type Expense = {
   groupId?: string | null;
+  guestPayerId?: string | null;
+  ownerPaid?: boolean;
   id: string;
   name: string;
   amount: number;

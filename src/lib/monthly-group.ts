@@ -1,5 +1,5 @@
 import { prisma } from "./db";
-import { check, groupSplit, type Member } from "./project-group";
+import { asMonthly, payerRows, check, groupSplit, type Member } from "./project-group";
 import { parseSplitData } from "./split-utils";
 
 export async function monthlyGroup(
@@ -8,7 +8,7 @@ export async function monthlyGroup(
   ids: string[],
   amount: number,
   selected?: string[],
-  old?: { groupId: string | null; splitData: string | null },
+  old?: { guestPayerId?: string | null; ownerPaid?: boolean; groupId: string | null; splitData: string | null },
 ) {
   check(Array.isArray(ids) && ids.every((id) => typeof id === "string"));
   const projects = await prisma.project.findMany({
@@ -24,17 +24,25 @@ export function resolveMonthlyGroup(
   userId: string,
   amount: number,
   selected?: string[],
-  old?: { groupId: string | null; splitData: string | null },
+  old?: { guestPayerId?: string | null; ownerPaid?: boolean; groupId: string | null; splitData: string | null },
 ) {
   const groups = projects.flatMap((p) => (p.group ? [p.group] : []));
   check(projects.length === ids.length && groups.length <= 1);
   const group = groups[0];
   if (!group) {
-    check(!selected);
+    check(!selected && !old?.guestPayerId);
     return old?.groupId ? { groupId: null } : {};
   }
   check(group.ownerId === userId && (!old?.groupId || old.groupId === group.projectId));
   const people: Member[] = JSON.parse(group.people);
+  if (old?.guestPayerId) {
+    check(ids.length === 1);
+    const original = payerRows(old);
+    check(original);
+    const members = original.filter((r, i) => i || r.amount > 0).map((r) => r.id!);
+    const { rows } = groupSplit(people, old.guestPayerId, members, amount, JSON.stringify(original));
+    return { groupId: group.projectId, ...asMonthly(rows, people[0].id) };
+  }
   const previous = parseSplitData(old?.splitData);
   const included =
     selected ??

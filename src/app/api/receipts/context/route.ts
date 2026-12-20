@@ -20,7 +20,7 @@ export async function GET(request: Request) {
     if (!scope) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const [expenses, people, rates] = await Promise.all([
       prisma.expense.findMany({
-        where: { workspaceId, splitCount: { gte: 2, lte: 20 }, ...(projectId ? { projects: { some: { id: projectId } } } : { id: expenseId! }) },
+        where: { workspaceId, guestPayerId:null, splitCount: { gte: 2, lte: 20 }, ...(projectId ? { projects: { some: { id: projectId } } } : { id: expenseId! }) },
         orderBy: [{ date: "asc" }, { id: "asc" }],
       }),
       prisma.receiptPerson.findMany({ where: { workspaceId }, select: { id: true, name: true }, orderBy: [{ name: "asc" }, { id: "asc" }] }),

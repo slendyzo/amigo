@@ -425,6 +425,8 @@ enum ProjectTotalMode {
 }
 
 model Expense {
+  guestPayerId String? // Present when a participant advanced this bill
+  ownerPaid Boolean @default(false)
   groupId String?
   group ProjectGroup? @relation(fields: [groupId], references: [projectId], onDelete: SetNull)
   @@index([groupId])

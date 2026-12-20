@@ -1,5 +1,7 @@
 "use client";
 
+import {usePaymentDecision} from "@/components/project-payment";
+
 import { useState, useEffect } from "react";
 import { signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
@@ -332,6 +334,7 @@ export default function SettingsPage() {
     setShowSalaryModal(true);
   };
 
+  const paymentDecision = usePaymentDecision();
   const handleDeleteAllExpenses = async () => {
     if (deleteConfirmText !== "DELETE ALL") {
       setDeleteError("Please type 'DELETE ALL' exactly to confirm");
@@ -343,11 +346,8 @@ export default function SettingsPage() {
     setDeleteSuccess("");
 
     try {
-      const response = await fetch("/api/expenses/bulk", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ confirmText: deleteConfirmText }),
-      });
+      const response = await paymentDecision.remove({confirmText:deleteConfirmText});
+      if(!response) return;
 
       const data = await response.json();
 
@@ -1152,6 +1152,7 @@ export default function SettingsPage() {
         </ModalFooter>
       </Modal>
 
+      {paymentDecision.dialog}
       {/* Delete Confirmation Modal */}
       <Modal
         isOpen={showDeleteConfirm}

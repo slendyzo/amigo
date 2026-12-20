@@ -37,7 +37,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Exchange-rate snapshot expired or invalid. Reload the receipt.", code: "INVALID_RECEIPT_RATES_TOKEN" }, { status: 422 });
     }
     const expenses = await prisma.expense.findMany({
-      where: { workspaceId, splitCount: { gte: 2, lte: 20 }, ...(projectId ? { projects: { some: { id: projectId } } } : { id: expenseId! }) },
+      where: { workspaceId, guestPayerId:null, splitCount: { gte: 2, lte: 20 }, ...(projectId ? { projects: { some: { id: projectId } } } : { id: expenseId! }) },
       orderBy: [{ date: "asc" }, { id: "asc" }],
     });
     let receipt;

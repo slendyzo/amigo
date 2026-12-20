@@ -4,6 +4,8 @@ import { getActiveWorkspace } from "@/lib/workspace";
 import { convertToEur } from "@/lib/currency";
 import {
   addMember,
+  asMonthly,
+  payerRows,
   check,
   groupSplit,
   initialGroup,
@@ -11,7 +13,7 @@ import {
   type GroupView,
   type Member,
 } from "@/lib/project-group";
-import { parseSplitData } from "@/lib/split-utils";
+import { removeProjectPayment } from "@/lib/remove-project-payment";
 
 const fields = {
   id: true,
@@ -71,12 +73,19 @@ export async function POST(request: Request) {
         const me = people[0].id;
         const monthly = await tx.expense.findMany({
           where: { workspaceId, projects: { some: { id: groupId } }, ...(visitor ? { groupId } : {}) },
-          select: { ...fields, groupId: true, recurringTemplateId: true, projects: { select: { id: true } } },
+          select: {
+            ...fields,
+            groupId: true,
+            guestPayerId: true,
+            ownerPaid: true,
+            recurringTemplateId: true,
+            projects: { select: { id: true } },
+          },
         });
         const bills: Bill[] = [...monthly, ...group.guests]
           .map((b) => {
             const review = "groupId" in b && b.groupId !== groupId;
-            const rows = review ? null : parseSplitData(b.splitData);
+            const rows = review ? null : payerRows(b);
             const payer = rows?.[0].id ?? ("groupId" in b ? me : JSON.parse(b.splitData)[0].id);
             return {
               id: b.id,
@@ -87,6 +96,7 @@ export async function POST(request: Request) {
               version: b.updatedAt.toISOString(),
               payer,
               review,
+              monthly: owner ? "groupId" in b : undefined,
               shares: rows
                 ? rows.map((r, i) => ({ id: r.id!, amount: r.amount, paid: !i || !!r.repayment?.paid }))
                 : [{ id: payer, amount: Number(b.amount), paid: true }],
@@ -155,13 +165,60 @@ export async function POST(request: Request) {
         } else if (action === "dismiss") {
           check(typeof member === "string" && typeof billId === "string");
           await tx.projectNote.delete({ where: { groupId_billId_member: key } });
+        } else if (action === "record") {
+          check(guest && bill && !expense && bill.version === body.version && typeof body.categoryId === "string");
+          const category = await tx.category.findFirst({
+            where: { id: body.categoryId, workspaceId },
+            select: { id: true },
+          });
+          const rows = payerRows(guest);
+          const mine = rows?.slice(1).find((r) => r.id === me);
+          check(category && rows && mine && mine.amount > 0);
+          mine.repayment = { paid: true };
+          const { id, name, amount, currency, date } = guest;
+          const conversion = await convertToEur(Number(amount), currency);
+          const recorded = await tx.expense.create({
+            data: {
+              id,
+              workspaceId,
+              groupId,
+              name,
+              amount,
+              currency,
+              date,
+              ...conversion,
+              ...asMonthly(rows, me),
+              categoryId: category.id,
+              type: "PROJECT",
+              status: "PAID",
+              projects: { connect: { id: groupId } },
+            },
+            include: { category: true, projects: true },
+          });
+          await tx.guestBill.delete({ where: { id, groupId, updatedAt: guest.updatedAt } });
+          await tx.projectNote.deleteMany({ where: { groupId, billId: id, member: me } });
+          await tx.projectNote.updateMany({
+            where: { groupId, billId: id, version: guest.updatedAt },
+            data: { version: recorded.updatedAt },
+          });
+          return respond({ expense: recorded });
         } else if (action === "pay") {
           check(bill && source && !bill.review && bill.version === body.version && typeof body.paid === "boolean");
-          const rows = parseSplitData(source.splitData);
+          const rows = payerRows(source);
           const row = rows?.slice(1).find((r) => r.id === member);
           check(row && rows);
+          if (member === me) {
+            if (body.paid) check(expense?.guestPayerId);
+            if (!body.paid && expense?.guestPayerId) {
+              check(typeof body.removeMonthly === "boolean");
+              if (body.removeMonthly) {
+                await removeProjectPayment(tx, expense.id, workspaceId, context!.userId, expense.updatedAt, true);
+                return respond({ ok: true });
+              }
+            }
+          }
           row.repayment = { paid: body.paid };
-          const data = { splitData: JSON.stringify(rows) };
+          const data = expense?.guestPayerId ? asMonthly(rows, me) : { splitData: JSON.stringify(rows) };
           const updated = expense
             ? await tx.expense.update({ where: { id: billId, workspaceId, groupId }, data })
             : await tx.guestBill.update({ where: { id: billId, groupId }, data });
@@ -193,14 +250,20 @@ export async function POST(request: Request) {
             payer,
             ids,
             amount,
-            source?.splitData,
+            expense?.guestPayerId ? JSON.stringify(payerRows(expense)) : source?.splitData,
             !bill?.review,
           );
           const common = { name: name.trim(), amount, currency, date: new Date(date), groupId };
-          if (payer === me) {
+          if (payer === me || expense?.guestPayerId) {
             const conversion: { amountEur?: number; exchangeRate?: number } =
               expense && Number(expense.amount) === amount ? {} : await convertToEur(amount, currency);
-            const data = { ...common, ...conversion, splitCount, splitData };
+            const data = {
+              ...common,
+              ...conversion,
+              ...(payer === me
+                ? { splitCount, splitData, guestPayerId: null, ownerPaid: false }
+                : asMonthly(rows, me)),
+            };
             if (expense)
               await tx.expense.update({
                 where: { id: expense.id, workspaceId },

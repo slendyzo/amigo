@@ -13,7 +13,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       !(body.expectedSplitData === null || typeof body.expectedSplitData === "string")) {
       return NextResponse.json({ error: "Invalid repayment" }, { status: 400 });
     }
-    const existing = await prisma.expense.findFirst({ where: { id, workspaceId: context.workspace.id, projects: { none: { group: { ownerId: { not: context.userId } } } } } });
+    const existing = await prisma.expense.findFirst({ where: { id, guestPayerId:null, workspaceId: context.workspace.id, projects: { none: { group: { ownerId: { not: context.userId } } } } } });
     if (!existing) return NextResponse.json({ error: "Expense not found" }, { status: 404 });
     if (!existing.splitCount || existing.splitCount < 2 || existing.splitCount > 20 || body.index >= existing.splitCount) {
       return NextResponse.json({ error: "Invalid split person" }, { status: 400 });

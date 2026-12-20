@@ -46,6 +46,7 @@ export default function EditExpenseModal({
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const t = useTranslations("modals");
+  const tg = useTranslations("projectGroup");
   const tCommon = useTranslations("common");
   const { translateCategory } = useCategoryTranslation();
 
@@ -394,7 +395,9 @@ export default function EditExpenseModal({
           </div>
 
           {/* ── CARD 2: Split ── */}
-          {group.field || (splitEnabled ? (
+          {expense.guestPayerId ? <p className="rounded-2xl bg-[var(--surface-2)] p-4 text-sm text-[var(--ink-muted)]">
+            {tg("paidBy")} {parseSplitData(expense.splitData)?.find(p=>p.id===expense.guestPayerId)?.label} &middot; {tg("manageSplit")}
+          </p> : group.field || (splitEnabled ? (
             /* Expanded split card */
             <div className="rounded-[18px] border border-[var(--line-strong)] p-4" style={{ background: "var(--surface-2)", boxShadow: "var(--shadow-card)" }}>
               <div className="flex items-center justify-between mb-3">
@@ -462,7 +465,7 @@ export default function EditExpenseModal({
             </ExpenseFormSection>
           )}
           <ExpenseFormSection kind="projects" title={t("sections.projects")} hint={t("sections.projectsHint")}>
-            <ProjectTagSelector
+            {expense.guestPayerId ? <strong>{expense.projects.map(p=>p.name).join(", ")}</strong> : <ProjectTagSelector
               fillRows
               projects={localProjects}
               selectedIds={selectedProjectIds}
@@ -474,7 +477,7 @@ export default function EditExpenseModal({
               onNewTagNameChange={setNewTagName}
               onCreateTag={handleCreateTag}
               onCancelNewTag={resetTagInput}
-            />
+            />}
             <AssetLinkPicker
               value={linkedRealAssetId}
               onChange={setLinkedRealAssetId}

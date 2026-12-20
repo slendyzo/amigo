@@ -1,6 +1,7 @@
 "use client";
 
 import { NetZeroExpenseStatus } from "@/components/expense-project-counting";
+import { usePaymentDecision } from "@/components/project-payment";
 import { SplitRepaymentStatus } from "@/components/split-repayment-status";
 
 import { useState, useEffect, useMemo, useRef } from "react";
@@ -39,6 +40,8 @@ type Expense = import("@/lib/project-expense-totals").ProjectCounting & {
   projects: { id: string; name: string }[];
   imageUrls?: string | null;
   splitCount?: number | null;
+  guestPayerId?: string | null;
+  groupId?: string | null;
   splitData?: string | null;
   createdAt: string;
 };
@@ -198,10 +201,11 @@ export default function ExpensesPage() {
     }
   };
 
+  const paymentDecision = usePaymentDecision();
   const handleDelete = async (id: string) => {
     try {
-      const response = await fetch(`/api/expenses?id=${id}`, { method: "DELETE" });
-      if (response.ok) {
+      const response = await paymentDecision.remove(id);
+      if (response?.ok) {
         setExpenses(expenses.filter((e) => e.id !== id));
         setTotal((prev) => prev - 1);
       }
@@ -267,12 +271,8 @@ export default function ExpensesPage() {
     if (selectedIds.size === 0) return;
     setIsDeleting(true);
     try {
-      const response = await fetch("/api/expenses/bulk", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: Array.from(selectedIds) }),
-      });
-      if (response.ok) {
+      const response = await paymentDecision.remove(Array.from(selectedIds));
+      if (response?.ok) {
         const data = await response.json();
         setExpenses(expenses.filter((e) => !selectedIds.has(e.id)));
         setTotal((prev) => prev - data.deleted);
@@ -631,7 +631,7 @@ export default function ExpensesPage() {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center truncate text-[13.5px] font-semibold">
                           <span className="truncate">{expense.name}</span>
-                          <SplitRepaymentStatus splitCount={expense.splitCount} splitData={expense.splitData} /><NetZeroExpenseStatus expense={expense} />
+                          {!expense.guestPayerId && <SplitRepaymentStatus splitCount={expense.splitCount} splitData={expense.splitData} />}<NetZeroExpenseStatus expense={expense} />
                           {isInstallment ? badge(`${expense.installmentNumber}/${expense.recurringTemplate!.installmentMonths}`, "inst") : null}
                         </div>
                         <div className="flex items-center truncate text-[11.5px]" style={{ color: "var(--ink-subtle)" }}>
@@ -689,6 +689,7 @@ export default function ExpensesPage() {
         </div>
       )}
 
+      {paymentDecision.dialog}
       {/* Delete Confirmation */}
       <Modal
         isOpen={!!deleteId}

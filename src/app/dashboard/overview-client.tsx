@@ -1,6 +1,7 @@
 "use client";
 
 import { NetZeroExpenseStatus } from "@/components/expense-project-counting";
+import { usePaymentDecision } from "@/components/project-payment";
 import { SplitRepaymentStatus } from "@/components/split-repayment-status";
 
 import { useState, useEffect, useMemo, lazy, Suspense, useCallback, useRef } from "react";
@@ -49,6 +50,8 @@ type Expense = ProjectCounting & {
   excludeFromBudget?: boolean;
   status?: "PAID" | "PENDING";
   splitCount?: number | null;
+  guestPayerId?: string | null;
+  groupId?: string | null;
   splitData?: string | null;
   installmentNumber?: number | null;
   installmentMonths?: number | null;
@@ -223,6 +226,8 @@ export default function DashboardOverview({
     excludeFromBudget?: boolean;
     status?: "PAID" | "PENDING";
     splitCount?: number | null;
+    guestPayerId?: string | null;
+    groupId?: string | null;
     splitData?: string | null;
     description?: string;
   } | null>(null);
@@ -443,11 +448,12 @@ export default function DashboardOverview({
       .slice(0, 6);
   }, [upcomingTemplates]);
 
+  const paymentDecision = usePaymentDecision();
   const handleDelete = async (id: string) => {
     setDeletingId(id);
     try {
-      const response = await fetch(`/api/expenses?id=${id}`, { method: "DELETE" });
-      if (response.ok) {
+      const response = await paymentDecision.remove(id);
+      if (response?.ok) {
         setExpenses((prev) => prev.filter((e) => e.id !== id));
         setConfirmDeleteId(null);
         router.refresh();
@@ -473,6 +479,7 @@ export default function DashboardOverview({
     excludeFromBudget: boolean;
     splitCount: number | null;
     splitData: string | null;
+    guestPayerId?: string | null;
     status: string;
     createdAt: string;
   }) => {
@@ -490,6 +497,7 @@ export default function DashboardOverview({
         excludeFromBudget: expense.excludeFromBudget,
         splitCount: expense.splitCount,
         splitData: expense.splitData,
+        guestPayerId: expense.guestPayerId,
         status: expense.status as "PAID" | "PENDING",
         createdAt: expense.createdAt,
       },
@@ -740,7 +748,7 @@ export default function DashboardOverview({
                     >
                       <MerchantAvatar name={tx.name} category={rawCategory} />
                       <div className="min-w-0 flex-1">
-                        <div className="flex min-w-0 items-center text-[13.5px] font-semibold"><span className="truncate">{tx.name}</span>{!isIncome && <><SplitRepaymentStatus splitCount={tx.splitCount} splitData={tx.splitData} /><NetZeroExpenseStatus expense={tx} /></>}</div>
+                        <div className="flex min-w-0 items-center text-[13.5px] font-semibold"><span className="truncate">{tx.name}</span>{!isIncome && <>{!tx.guestPayerId && <SplitRepaymentStatus splitCount={tx.splitCount} splitData={tx.splitData} />}<NetZeroExpenseStatus expense={tx} /></>}</div>
                         <div className="truncate text-[11.5px]" style={{ color: "var(--ink-subtle)" }}>
                           {categoryLabel} · {whenLabel(tx.date)}
                         </div>
@@ -798,6 +806,7 @@ export default function DashboardOverview({
         </motion.div>
       </div>
 
+      {paymentDecision.dialog}
       {/* Delete confirmation bar (detail-modal delete flow) */}
       {confirmDeleteId && (
         <div className="fixed inset-x-4 bottom-24 z-50 mx-auto flex max-w-sm items-center justify-between gap-3 rounded-[18px] px-4 py-3 md:bottom-8" style={{ background: "var(--surface)", boxShadow: "var(--shadow-pop)" }}>
@@ -875,6 +884,7 @@ export default function DashboardOverview({
                 status: exp.status || "PAID",
                 splitCount: exp.splitCount || null,
                 splitData: exp.splitData || null,
+                guestPayerId: exp.guestPayerId, groupId: exp.groupId,
                 fullyReimbursed: exp.fullyReimbursed,
                 projectTotalMode: exp.projectTotalMode,
                 description: exp.description || undefined,

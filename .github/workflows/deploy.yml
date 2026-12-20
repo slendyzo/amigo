@@ -131,6 +131,7 @@ jobs:
 
             echo "=== Applying project sharing migration ==="
             docker exec -i amigo-db psql -U amigo -d amigo -v ON_ERROR_STOP=1 --single-transaction < prisma/migrations/20261220000100_project_groups/migration.sql
+            docker exec -i amigo-db psql -U amigo -d amigo -v ON_ERROR_STOP=1 --single-transaction < prisma/migrations/20261220000200_project_owner_payments/migration.sql
 
             # Restart with new image — docker compose up -d already fails the
             # script (via set -e) if containers can't start, so no extra health

@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { PaymentSummary, ProjectBillPicker } from "./project-payment";
+import type { MonthlyChoice } from "@/lib/project-group";
 import { useMonthlyGroup } from "./group-split";
 import { useTranslations } from "next-intl";
 import { useLocale } from "next-intl";
@@ -26,6 +28,7 @@ import { type SplitPerson } from "@/lib/split-utils";
 import type { Category, BankAccount, Project, ExpenseType } from "@/types/models";
 
 type CreatedExpense = {
+  guestPayerId?: string | null;
   id: string; name: string; date: string; type: string; amount: number; currency: string;
   amountEur: number; categoryName: string; projects: { id: string; name: string }[];
   excludeFromBudget: boolean; splitCount: number | null; splitData: string | null;
@@ -33,6 +36,7 @@ type CreatedExpense = {
 };
 
 type AddExpenseModalProps = {
+  projectPayment?: MonthlyChoice;
   isOpen: boolean;
   onClose: () => void;
   onExpenseCreated?: (expense: CreatedExpense) => void;
@@ -85,6 +89,7 @@ export default function AddExpenseModal({
   categories: propCategories,
   bankAccounts: propBankAccounts,
   projects: propProjects,
+  projectPayment,
   defaultProjectId,
   defaultExcludeFromBudget = false,
   defaultBankAccountId: propDefaultBankAccountId,
@@ -92,6 +97,10 @@ export default function AddExpenseModal({
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const t = useTranslations("modals");
+  const tg = useTranslations("projectGroup");
+  const [picked, pick] = useState<MonthlyChoice>();
+  const payment = projectPayment ?? picked;
+  const [paymentCategory, chooseCategory] = useState("");
   const te = useTranslations("expenses");
   const locale = useLocale();
   const currencyNames = useMemo(() => new Intl.DisplayNames([locale], { type: "currency" }), [locale]);
@@ -183,7 +192,8 @@ export default function AddExpenseModal({
   // Why the Save button is disabled — surfaced instead of failing silently.
   const noAmount = amountValue <= 0;
   const noName = !rawInput.trim();
-  const blockedReason = group.error || (splitError
+  const selectedGroups = localProjects.filter(p => p.group?.owner && selectedProjectIds.includes(p.id));
+  const blockedReason = payment ? (paymentCategory ? "" : tg("chooseCategory")) : group.error || (splitError
     ? splitError
     : noAmount && noName
       ? t("needBoth")
@@ -201,14 +211,16 @@ export default function AddExpenseModal({
 
   // Focus the amount field when modal opens
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || projectPayment) return;
     const timer = setTimeout(() => amountRef.current?.focus(), 120);
     return () => clearTimeout(timer);
-  }, [isOpen]);
+  }, [isOpen, projectPayment]);
 
   // Reset on open
   useEffect(() => {
     if (isOpen && !prevIsOpenRef.current) {
+      pick(undefined);
+      chooseCategory("");
       setRawInput("");
       setAmountInput("");
       setInputFocused(false);
@@ -302,7 +314,7 @@ export default function AddExpenseModal({
 
     try {
       // Installment plan
-      if (!group.ids && installmentsEnabled && installmentMonths >= 2) {
+      if (!payment && !group.ids && installmentsEnabled && installmentMonths >= 2) {
         if (!navigator.onLine) throw new Error(t("installments.offlineError"));
         const response = await fetch("/api/installments", {
           method: "POST",
@@ -339,8 +351,12 @@ export default function AddExpenseModal({
         realAssetId: linkedRealAssetId || undefined,
       };
 
-      if (navigator.onLine) {
-        const response = await fetch("/api/expenses", {
+      if (payment || navigator.onLine) {
+        const response = payment ? await fetch("/api/project-group", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "record", projectId: payment.projectId,
+            billId: payment.bill.id, version: payment.bill.version, categoryId: paymentCategory }),
+        }) : await fetch("/api/expenses", {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(expenseData),
         });
         if (!response.ok) {
@@ -348,10 +364,11 @@ export default function AddExpenseModal({
           throw new Error(data.error || "Failed to add expense");
         }
         const data = await response.json();
+        if (payment && !projectPayment) window.dispatchEvent(new CustomEvent("project-payment-saved", {detail:payment.projectId}));
         if (onExpenseCreated && data.expense) {
           const exp = data.expense;
           onExpenseCreated({
-            id: exp.id, name: exp.name,
+            id: exp.id, name: exp.name, guestPayerId: exp.guestPayerId,
             date: typeof exp.date === "string" ? exp.date : new Date(exp.date).toISOString(),
             type: exp.type, amount: Number(exp.amount), currency: exp.currency || "EUR",
             amountEur: Number(exp.amountEur), categoryName: exp.category?.name || "Uncategorized",
@@ -373,6 +390,7 @@ export default function AddExpenseModal({
         }
       }
     } catch (err) {
+      if (payment) { setError(tg("recordError")); return; }
       if (err instanceof TypeError && err.message.includes("fetch")) {
         if (isOfflineStorageAvailable()) {
           await savePendingExpense({
@@ -403,6 +421,7 @@ export default function AddExpenseModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
+      dismissable={!payment || !isLoading}
       variant="sheet"
       size="md"
       as="form"
@@ -417,6 +436,13 @@ export default function AddExpenseModal({
             </div>
           )}
 
+          {payment ? <>
+            <PaymentSummary item={payment} />
+            <ExpenseChoicePicker label={t("category")} value={paymentCategory}
+              choices={localCategories.map(c=>({value:c.id,label:translateCategory(c.name)}))}
+              onChange={chooseCategory} />
+            {!projectPayment && <button type="button" className="min-h-11 rounded-xl text-sm font-medium text-[var(--accent)] hover:bg-[var(--surface-2)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]" onClick={()=>{pick(undefined);setError("");}}>{tg("changeBill")}</button>}
+          </> : <>
           {/* Amount — its own field (name numbers never become the price) */}
           <div
             className="rounded-[18px] px-[18px] py-4"
@@ -566,6 +592,8 @@ export default function AddExpenseModal({
               onCreateTag={createTag}
               onCancelNewTag={resetTagInput}
             />
+            {selectedGroups.length === 1 && <ProjectBillPicker key={selectedGroups[0].id} projectId={selectedGroups[0].id}
+              choose={item=>{chooseCategory("");setError("");pick(item);}} />}
             {selectedProjectIds.length > 0 && (
               <label className="flex items-center gap-3 rounded-[12px] px-3 py-2.5" style={{ background: "var(--surface-2)" }}>
                 <input type="checkbox" checked={excludeFromBudget} onChange={(e) => setExcludeFromBudget(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
@@ -658,6 +686,7 @@ export default function AddExpenseModal({
             </div>
           )}
 
+          </>}
       </ModalBody>
 
       {/* Save — pinned, never scrolls out of reach */}

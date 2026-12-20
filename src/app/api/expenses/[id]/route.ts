@@ -257,7 +257,17 @@ export async function DELETE(
       return NextResponse.json({ error: "Expense not found" }, { status: 404 });
     }
 
-    await prisma.expense.delete({ where: { id, workspaceId: workspace.id, updatedAt: existing.updatedAt } });
+    if (existing.guestPayerId && existing.groupId) {
+      const decision = new URL(request.url).searchParams.get("uncheck");
+      if (existing.ownerPaid && decision !== "true" && decision !== "false") {
+        return NextResponse.json({error:"CHOOSE_PROJECT_PAYMENT"}, {status:409});
+      }
+      const { removeProjectPayment } = await import("@/lib/remove-project-payment");
+      await prisma.$transaction(tx => removeProjectPayment(tx,id,workspace.id,context.userId,existing.updatedAt,decision === "true"));
+    } else {
+      await prisma.expense.delete({where:{id, workspaceId:workspace.id, updatedAt:existing.updatedAt,
+        projects:{none:{group:{ownerId:{not:context.userId}}}}}});
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

@@ -1,91 +1,34 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getActiveWorkspace } from "@/lib/workspace";
+import { removeProjectPayment } from "@/lib/remove-project-payment";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 
 // DELETE /api/expenses/bulk - Delete expenses by IDs or all expenses
 export async function DELETE(request: NextRequest) {
   try {
-    const session = await auth();
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const context = await getActiveWorkspace();
+    if (!context) return NextResponse.json({error:"Unauthorized"},{status:401});
+    const { confirmText, ids, uncheck } = await request.json();
+    if (ids !== undefined && (!Array.isArray(ids) || !ids.length || !ids.every(id=>typeof id==="string"))) {
+      return NextResponse.json({error:"Invalid expense selection"},{status:400});
     }
-
-    // Get the user's workspace
-    const membership = await prisma.workspaceMember.findFirst({
-      where: { userId: session.user.id },
-      include: { workspace: true },
-    });
-
-    if (!membership) {
-      return NextResponse.json({ error: "No workspace found" }, { status: 404 });
-    }
-
-    const workspaceId = membership.workspaceId;
-    const writable = { projects: { none: { group: { ownerId: { not: session.user.id } } } } };
-
-    // Get request body
-    const body = await request.json().catch(() => ({}));
-    const { confirmText, ids } = body;
-
-    // If IDs array is provided, delete specific expenses
-    if (ids && Array.isArray(ids) && ids.length > 0) {
-      // Verify all expenses belong to this workspace
-      const expenses = await prisma.expense.findMany({
-        where: {
-          id: { in: ids },
-          workspaceId, ...writable,
-        },
-        select: { id: true },
+    const selected = Array.isArray(ids);
+    if (!selected && confirmText !== "DELETE ALL") return NextResponse.json({error:"Confirmation required"},{status:400});
+    const workspaceId = context.workspace.id;
+    const where = { workspaceId, projects: {none:{group:{ownerId:{not:context.userId}}}},
+      ...(selected ? { id:{in:ids} } : {}) };
+    return await prisma.$transaction(async tx => {
+      const linked = await tx.expense.findMany({
+        where: {...where, guestPayerId:{not:null}, groupId:{not:null}},
+        select:{id:true,updatedAt:true,ownerPaid:true}
       });
-
-      const validIds = expenses.map((e) => e.id);
-
-      if (validIds.length === 0) {
-        return NextResponse.json(
-          { error: "No valid expenses found" },
-          { status: 404 }
-        );
-      }
-
-      // Delete the selected expenses
-      await prisma.expense.deleteMany({
-        where: {
-          id: { in: validIds },
-          workspaceId, ...writable,
-        },
-      });
-
-      return NextResponse.json({
-        success: true,
-        deleted: validIds.length,
-        message: `Deleted ${validIds.length} expenses`,
-      });
-    }
-
-    // Otherwise, require confirmation text for deleting ALL expenses
-    if (confirmText !== "DELETE ALL") {
-      return NextResponse.json(
-        { error: "Please type 'DELETE ALL' to confirm" },
-        { status: 400 }
-      );
-    }
-
-    // Count expenses before deletion
-    const count = await prisma.expense.count({
-      where: { workspaceId, ...writable },
-    });
-
-    // Delete all expenses for this workspace
-    await prisma.expense.deleteMany({
-      where: { workspaceId, ...writable },
-    });
-
-    return NextResponse.json({
-      success: true,
-      deleted: count,
-      message: `Deleted ${count} expenses`,
-    });
+      if (linked.some(e=>e.ownerPaid) && typeof uncheck !== "boolean")
+        return NextResponse.json({error:"CHOOSE_PROJECT_PAYMENT"},{status:409});
+      for(const row of linked) await removeProjectPayment(tx,row.id,workspaceId,context.userId,row.updatedAt,!!uncheck);
+      const deleted = await tx.expense.deleteMany({where});
+      return NextResponse.json({success:true,deleted:deleted.count+linked.length});
+    },{isolationLevel:"Serializable", timeout:15000});
   } catch (error) {
     console.error("Failed to delete expenses:", error);
     return NextResponse.json(

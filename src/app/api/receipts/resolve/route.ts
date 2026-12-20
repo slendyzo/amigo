@@ -22,7 +22,7 @@ export async function POST(request: Request) {
       if (!scope) throw new Error("RECEIPT_SCOPE_NOT_FOUND");
       const people = await tx.receiptPerson.findMany({ where: { workspaceId }, select: { id: true, name: true } });
       const expenses = await tx.expense.findMany({
-        where: { workspaceId, AND: [{ projects: { none: { group: { ownerId: { not: context.userId } } } } }], splitCount: { gte: 2, lte: 20 }, ...(projectId ? { projects: { some: { id: projectId } } } : { id: expenseId! }) },
+        where: { workspaceId, AND: [{ projects: { none: { group: { ownerId: { not: context.userId } } } } }], guestPayerId:null, splitCount: { gte: 2, lte: 20 }, ...(projectId ? { projects: { some: { id: projectId } } } : { id: expenseId! }) },
         orderBy: { id: "asc" },
       });
       let resolved = 0;

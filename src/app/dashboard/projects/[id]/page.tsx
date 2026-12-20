@@ -1,6 +1,7 @@
 "use client";
 
 import ProjectGroup from "@/components/project-group";
+import { usePaymentDecision } from "@/components/project-payment";
 import { SplitRepaymentStatus } from "@/components/split-repayment-status";
 
 import { useState, useEffect, use } from "react";
@@ -49,6 +50,8 @@ type Expense = ProjectCounting & {
   projects: { id: string; name: string }[];
   imageUrls?: string | null;
   splitCount?: number | null;
+  guestPayerId?: string | null;
+  groupId?: string | null;
   splitData?: string | null;
 };
 
@@ -115,6 +118,14 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
     fetchCategories();
     fetchBankAccounts();
     fetchProjects();
+  }, [id]);
+
+  useEffect(() => {
+    const refreshPayment = (event: Event) => {
+      if ((event as CustomEvent).detail === id) fetchExpenses();
+    };
+    window.addEventListener("project-payment-saved", refreshPayment);
+    return () => window.removeEventListener("project-payment-saved", refreshPayment);
   }, [id]);
 
   const shared = projects.find(p => p.id === id)?.group;
@@ -196,10 +207,11 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
     setIsEditModalOpen(true);
   };
 
+  const paymentDecision = usePaymentDecision();
   const handleDelete = async (id: string) => {
     try {
-      const response = await fetch(`/api/expenses?id=${id}`, { method: "DELETE" });
-      if (response.ok) {
+      const response = await paymentDecision.remove(id);
+      if (response?.ok) {
         const newExpenses = expenses.filter((e) => e.id !== id);
         setExpenses(newExpenses);
 
@@ -402,7 +414,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           <h2 className="text-[15px] font-semibold" style={{ color: "var(--ink)" }}>
             {t("expenses")} ({expenses.length})
           </h2>
-          {expenses.some((expense) => (expense.splitCount ?? 0) > 1) && (
+          {expenses.some((expense) => !expense.guestPayerId && (expense.splitCount ?? 0) > 1) && (
             <button
               type="button"
               onClick={() => setIsReceiptOpen(true)}
@@ -458,7 +470,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                         <div className="min-w-0">
                           <p className="flex items-center gap-1.5 text-[14px] font-medium" style={{ color: "var(--ink)" }}>
                             <span className="truncate">{expense.name}</span>
-                            <SplitRepaymentStatus splitCount={expense.splitCount} splitData={expense.splitData} />
+                            {!expense.guestPayerId && <SplitRepaymentStatus splitCount={expense.splitCount} splitData={expense.splitData} />}
                             {expense.imageUrls && (
                               <ImageIcon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} style={{ color: "var(--ink-subtle)" }} />
                             )}
@@ -581,6 +593,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         }}
       />
 
+      {paymentDecision.dialog}
       {/* Delete Confirmation */}
       <Modal
         isOpen={!!deleteId}

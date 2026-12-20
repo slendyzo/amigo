@@ -81,7 +81,7 @@ export async function GET(request: Request) {
           projectTotalMode: true,
           excludeFromBudget: true,
           imageUrls: true,
-          groupId: true,
+          groupId: true, guestPayerId: true, ownerPaid: true,
           splitCount: true,
           splitData: true,
           description: true,
@@ -284,14 +284,24 @@ export async function DELETE(request: Request) {
 
     // Verify the expense belongs to the user's workspace
     const expense = await prisma.expense.findFirst({
-      where: { id, workspaceId: workspace.id },
+      where: { id, workspaceId: workspace.id, projects: { none: {group:{ownerId:{not:context.userId}}} } },
     });
 
     if (!expense) {
       return NextResponse.json({ error: "Expense not found" }, { status: 404 });
     }
 
-    await prisma.expense.delete({ where: { id, workspaceId: workspace.id, projects: { none: { group: { ownerId: { not: context.userId } } } } } });
+    if (expense.guestPayerId && expense.groupId) {
+      const decision = new URL(request.url).searchParams.get("uncheck");
+      if (expense.ownerPaid && decision !== "true" && decision !== "false") {
+        return NextResponse.json({error:"CHOOSE_PROJECT_PAYMENT"}, {status:409});
+      }
+      const { removeProjectPayment } = await import("@/lib/remove-project-payment");
+      await prisma.$transaction(tx => removeProjectPayment(tx,id,workspace.id,context.userId,expense.updatedAt,decision === "true"));
+    } else {
+      await prisma.expense.delete({where:{id, workspaceId:workspace.id, updatedAt:expense.updatedAt,
+        projects:{none:{group:{ownerId:{not:context.userId}}}}}});
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

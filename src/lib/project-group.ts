@@ -12,6 +12,7 @@ export type Bill = {
   shares: Share[];
   version: string;
   review?: boolean;
+  monthly?: boolean;
 };
 export type GroupView = {
   name: string;
@@ -96,4 +97,57 @@ export function profile(bills: Bill[], id: string) {
     entries.push({ bill, paid, mine, owing });
   }
   return { balances, entries };
+}
+
+// The project addresses the payer first, while monthly totals read the owner's
+// share first. Swapping the same two rows both ways preserves rounding order.
+export function payerRows(source: {
+  splitData: string | null;
+  guestPayerId?: string | null;
+  ownerPaid?: boolean;
+}) {
+  const rows = parseSplitData(source.splitData);
+  if (!source.guestPayerId) return rows;
+  check(rows);
+  const index = rows.findIndex((r) => r.id === source.guestPayerId);
+  check(index > 0);
+  [rows[0], rows[index]] = [rows[index], rows[0]];
+  rows[index].repayment = { paid: !!source.ownerPaid };
+  return rows;
+}
+
+export function asMonthly(rows: SplitPerson[], owner: string) {
+  const index = rows.findIndex((r) => r.id === owner);
+  check(index > 0 && rows[0].id);
+  const monthly = rows.map((r) => ({ ...r }));
+  [monthly[0], monthly[index]] = [monthly[index], monthly[0]];
+  delete monthly[0].repayment;
+  delete monthly[0].personId;
+  return {
+    guestPayerId: rows[0].id,
+    ownerPaid: !!rows[index].repayment?.paid,
+    splitData: JSON.stringify(monthly),
+    splitCount: monthly.length,
+  };
+}
+
+export type MonthlyChoice = {
+  projectId: string;
+  project: string;
+  bill: Bill;
+  payerName: string;
+  share: number;
+};
+
+export function monthlyChoice(projectId: string, group: GroupView, bill: Bill): MonthlyChoice | undefined {
+  const me = group.people[0]?.id;
+  const mine = bill.shares.find((s) => s.id === me);
+  if (!group.owner || bill.review || bill.monthly || bill.payer === me || !mine || mine.amount <= 0) return;
+  return {
+    projectId,
+    project: group.name,
+    bill,
+    share: mine.amount,
+    payerName: group.people.find((p) => p.id === bill.payer)!.name,
+  };
 }

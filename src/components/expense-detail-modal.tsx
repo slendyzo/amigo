@@ -324,19 +324,19 @@ export default function ExpenseDetailModal({
                         {p.locked && ` (${t("fixed")})`}
                       </span>
                     </div>
-                    {i > 0 && !isLoadingFull && <SplitRepaymentRow person={p} index={i} expense={e} onSaved={updated => { setFullExpense(updated); onRepaymentSaved?.(); }} />}
+                    {!e.guestPayerId && i > 0 && !isLoadingFull && <SplitRepaymentRow person={p} index={i} expense={e} onSaved={updated => { setFullExpense(updated); onRepaymentSaved?.(); }} />}
                     </div>
                   ))}
                 </div>
               )}
-              <button
+              {!e.guestPayerId && <button
                 type="button"
                 onClick={() => setIsReceiptOpen(true)}
                 className="mt-3 min-h-11 w-full rounded-[14px] px-4 text-sm font-semibold transition-colors hover:bg-[var(--surface-3)]"
                 style={{ background: "var(--surface)", color: "var(--accent)", border: "1px solid var(--line-strong)" }}
               >
                 {tReceipts("create")}
-              </button>
+              </button>}
             </div>
           )}
 

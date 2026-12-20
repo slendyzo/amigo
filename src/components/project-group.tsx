@@ -6,7 +6,9 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Users, Plus, Link2, ChevronDown } from "lucide-react";
 import { Modal, ModalBody, ModalFooter, ModalHeader } from "./ui/modal";
 import { GroupSplit, Tick } from "./group-split";
-import { type GroupView, type Bill, profile } from "@/lib/project-group";
+import AddExpenseModal from "./add-expense-modal";
+import { usePaymentDecision } from "./project-payment";
+import { monthlyChoice, type MonthlyChoice, type GroupView, type Bill, profile } from "@/lib/project-group";
 import { getTodayDateString } from "@/lib/utils";
 import styles from "./project-group.module.css";
 
@@ -29,6 +31,8 @@ export default function ProjectGroup({
   const locale = useLocale();
   const [data, setData] = useState<GroupView>();
   const [selected, select] = useState("");
+  const [payment, setPayment] = useState<MonthlyChoice>();
+  const decision = usePaymentDecision();
   const [draft, edit] = useState<Draft>();
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
@@ -107,6 +111,22 @@ export default function ProjectGroup({
     );
   const { people, bills, owner, token, notes } = data;
   const me = people[0]?.id;
+  const pay = async (bill: Bill, member: string, paid: boolean) => {
+    let removeMonthly: boolean | undefined;
+    if (member === me && projectId) {
+      if (paid && !bill.monthly) {
+        const choice = monthlyChoice(projectId, data, bill);
+        if (choice) setPayment(choice);
+        else fail(t("recordError"));
+        return;
+      }
+      if (!paid && bill.monthly) {
+        removeMonthly = await decision.ask("group");
+        if (removeMonthly === undefined) return;
+      }
+    }
+    await run("pay", { billId: bill.id, member, paid, version: bill.version, removeMonthly });
+  };
   const who = (id: string) => people.find((p) => p.id === id)?.name;
   const money = (amount: number, currency: string) =>
     new Intl.NumberFormat(locale, { style: "currency", currency }).format(amount);
@@ -257,12 +277,7 @@ export default function ProjectGroup({
                     {n.stale && <p>{t("stale")}</p>}
                     <div className={styles.actions}>
                       {bill && !n.stale && (
-                        <button
-                          disabled={busy}
-                          onClick={() =>
-                            run("pay", { billId: bill.id, member: n.member, version: bill.version, paid: true })
-                          }
-                        >
+                        <button disabled={busy} onClick={() => pay(bill, n.member, true)}>
                           {t("confirm")}
                         </button>
                       )}
@@ -351,7 +366,7 @@ export default function ProjectGroup({
                       aria-checked={s.paid}
                       className={styles.share}
                       disabled={!owner || s.id === b.payer || busy}
-                      onClick={() => run("pay", { billId: b.id, member: s.id, paid: !s.paid, version: b.version })}
+                      onClick={() => pay(b, s.id, !s.paid)}
                     >
                       <Tick checked={s.paid} />
                       <span>{who(s.id)}</span>
@@ -389,6 +404,20 @@ export default function ProjectGroup({
               </article>
             ))}
         </>
+      )}
+      {decision.dialog}
+      {payment && owner && (
+        <AddExpenseModal
+          isOpen
+          projectPayment={payment}
+          onClose={() => setPayment(undefined)}
+          onExpenseCreated={() => {
+            changed?.();
+            request("view")
+              .then(setData)
+              .catch(() => fail(t("unavailable")));
+          }}
+        />
       )}
       <Modal
         ariaLabel={draft?.bill ? t(draft.bill.review ? "review" : "edit") : t("new")}
