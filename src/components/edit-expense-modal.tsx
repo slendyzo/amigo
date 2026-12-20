@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { useMonthlyGroup } from "./group-split";
 import { useTranslations } from "next-intl";
 import { ExpenseProjectCounting } from "./expense-project-counting";
 import type { ProjectTotalMode } from "@/lib/project-expense-totals";
@@ -215,6 +216,7 @@ export default function EditExpenseModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!expense) return;
+    if (group.error) { setError(group.error); return; }
     if (splitError) {
       setError(splitError);
       return;
@@ -259,8 +261,9 @@ export default function EditExpenseModal({
           description: description || null,
           imageUrls: imageUrls.length > 0 ? JSON.stringify(imageUrls) : null,
           status,
-          splitCount: splitEnabled ? splitCount : null,
-          splitData: splitEnabled && splitPeople ? JSON.stringify(splitPeople) : null,
+          groupMembers: group.ids,
+          splitCount: group.ids ? undefined : splitEnabled ? splitCount : null,
+          splitData: group.ids ? undefined : splitEnabled && splitPeople ? JSON.stringify(splitPeople) : null,
           realAssetId: linkedRealAssetId,
         }),
       });
@@ -284,9 +287,10 @@ export default function EditExpenseModal({
   const parsedAmount = parseAmount(amount);
 
   // Owns split recalculation — see useSplitSync for why it can't live in the section.
+  const group = useMonthlyGroup(localProjects, selectedProjectIds, isOpen, expense?.splitData, expense?.groupId);
   const { splitError, setSplitError } = useSplitSync({
     amount: isNaN(parsedAmount) ? 0 : parsedAmount,
-    splitEnabled,
+    splitEnabled: splitEnabled && !group.ids,
     splitCount,
     splitPeople,
     onSplitPeopleChange: setSplitPeople,
@@ -390,7 +394,7 @@ export default function EditExpenseModal({
           </div>
 
           {/* ── CARD 2: Split ── */}
-          {splitEnabled ? (
+          {group.field || (splitEnabled ? (
             /* Expanded split card */
             <div className="rounded-[18px] border border-[var(--line-strong)] p-4" style={{ background: "var(--surface-2)", boxShadow: "var(--shadow-card)" }}>
               <div className="flex items-center justify-between mb-3">
@@ -448,7 +452,7 @@ export default function EditExpenseModal({
                 </button>
               </div>
             </div>
-          )}
+          ))}
 
           {bankAccounts.length > 0 && (
             <ExpenseFormSection kind="account" title={t("bankAccount")} hint={t("sections.accountHint")}>

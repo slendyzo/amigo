@@ -180,6 +180,9 @@ export async function DELETE(
     }
 
     // Delete all expenses linked to this import batch
+    if (await prisma.expense.count({ where: { importLogId: id, projects: { some: { group: { isNot: null } } } } })) {
+      return NextResponse.json({ error: "Shared project" }, { status: 409 });
+    }
     await prisma.expense.deleteMany({
       where: { importLogId: id },
     });
@@ -194,7 +197,7 @@ export async function DELETE(
     if (deleteEmptyProjects && emptyProjects.length > 0) {
       const projectIds = emptyProjects.map((p) => p.id);
       const deleteResult = await prisma.project.deleteMany({
-        where: { id: { in: projectIds } },
+        where: { id: { in: projectIds }, group: null },
       });
       deletedProjects = deleteResult.count;
     }

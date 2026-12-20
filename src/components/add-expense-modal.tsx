@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { useMonthlyGroup } from "./group-split";
 import { useTranslations } from "next-intl";
 import { useLocale } from "next-intl";
 import ExpenseChoicePicker from "./expense-choice-picker";
@@ -168,9 +169,10 @@ export default function AddExpenseModal({
   const [error, setError] = useState("");
 
   // Keep split recalculation in the form so it also runs while details are hidden.
+  const group = useMonthlyGroup(localProjects, selectedProjectIds, isOpen);
   const { splitError, setSplitError } = useSplitSync({
     amount: amountValue,
-    splitEnabled,
+    splitEnabled: splitEnabled && !group.ids,
     splitCount,
     splitPeople,
     onSplitPeopleChange: setSplitPeople,
@@ -181,7 +183,7 @@ export default function AddExpenseModal({
   // Why the Save button is disabled — surfaced instead of failing silently.
   const noAmount = amountValue <= 0;
   const noName = !rawInput.trim();
-  const blockedReason = splitError
+  const blockedReason = group.error || (splitError
     ? splitError
     : noAmount && noName
       ? t("needBoth")
@@ -189,7 +191,7 @@ export default function AddExpenseModal({
         ? t("needAmount")
         : noName
           ? t("needName")
-          : "";
+          : "");
   const canSubmit = !blockedReason;
 
   const isFutureDate = new Date(date) > new Date(getTodayDateString());
@@ -300,7 +302,7 @@ export default function AddExpenseModal({
 
     try {
       // Installment plan
-      if (installmentsEnabled && installmentMonths >= 2) {
+      if (!group.ids && installmentsEnabled && installmentMonths >= 2) {
         if (!navigator.onLine) throw new Error(t("installments.offlineError"));
         const response = await fetch("/api/installments", {
           method: "POST",
@@ -331,8 +333,9 @@ export default function AddExpenseModal({
         imageUrls: imageUrls.length > 0 ? JSON.stringify(imageUrls) : undefined,
         status: (isScheduled ? "PENDING" : "PAID") as "PAID" | "PENDING",
         dueDate: isScheduled ? date : undefined,
-        splitCount: splitEnabled ? splitCount : undefined,
-        splitData: splitEnabled && splitPeople ? JSON.stringify(splitPeople) : undefined,
+        groupMembers: group.ids,
+        splitCount: group.ids ? undefined : splitEnabled ? splitCount : undefined,
+        splitData: group.ids ? undefined : splitEnabled && splitPeople ? JSON.stringify(splitPeople) : undefined,
         realAssetId: linkedRealAssetId || undefined,
       };
 
@@ -575,7 +578,8 @@ export default function AddExpenseModal({
           </ExpenseFormSection>
 
               {/* Split */}
-              {!installmentsEnabled && (
+              {group.field}
+              {!group.ids && !installmentsEnabled && (
                 <div className="rounded-[18px] p-4" style={{ background: "var(--surface)", boxShadow: "var(--shadow-card)" }}>
                   <button type="button" role="switch" aria-checked={splitEnabled} onClick={() => setSplitEnabled((s) => !s)} className="tap-none flex min-h-11 w-full items-center justify-between gap-3 text-left">
                     <span className="text-[13px] font-medium" style={{ color: splitEnabled ? "var(--ink)" : "var(--ink-muted)" }}>{t("split.splitExpense")}</span>
@@ -613,7 +617,7 @@ export default function AddExpenseModal({
               </div>
 
               {/* Installments */}
-              {!splitEnabled && (
+              {!group.ids && !splitEnabled && (
                 <div className="rounded-[18px] p-4" style={{ background: "var(--surface)", boxShadow: "var(--shadow-card)" }}>
                   <button type="button" role="switch" aria-checked={installmentsEnabled} onClick={() => setInstallmentsEnabled((s) => !s)} className="tap-none flex min-h-11 w-full items-center justify-between gap-3 text-left">
                     <span className="text-[13px] font-medium" style={{ color: installmentsEnabled ? "var(--ink)" : "var(--ink-muted)" }}>{t("installments.title")}</span>

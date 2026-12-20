@@ -24,6 +24,7 @@ export async function GET(request: Request) {
       },
       orderBy: { createdAt: "desc" },
       include: {
+        group: { select: { people: true, ownerId: true } },
         _count: { select: { expenses: true } },
       },
     });
@@ -39,6 +40,8 @@ export async function GET(request: Request) {
         const totals = projectExpenseTotals(projectExpenses);
         return {
           ...project,
+          canManage: (project.ownerId ?? workspace.ownerId) === context.userId,
+          group: project.group ? { people: JSON.parse(project.group.people), owner: project.group.ownerId === context.userId } : null,
           ...totals,
         };
       })
@@ -80,9 +83,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "A project with this name already exists" }, { status: 400 });
     }
 
+    let group;
+    if (body.participants) {
+      try {
+        const { initialGroup } = await import("@/lib/project-group");
+        group = { create: initialGroup(context.userId, body.participants) };
+      } catch { return NextResponse.json({ error: "Invalid participants" }, { status: 400 }); }
+    }
     const project = await prisma.project.create({
       data: {
         workspaceId: workspace.id,
+        ownerId: context.userId, group,
         name: sanitizedName,
         description: sanitizedDescription,
         budget: budget ? parseFloat(budget) : null,

@@ -129,6 +129,9 @@ jobs:
             echo "=== Applying receipt people migration ==="
             docker exec -i amigo-db psql -U amigo -d amigo -v ON_ERROR_STOP=1 --single-transaction < prisma/migrations/20261002113000_add_receipt_people/migration.sql
 
+            echo "=== Applying project sharing migration ==="
+            docker exec -i amigo-db psql -U amigo -d amigo -v ON_ERROR_STOP=1 --single-transaction < prisma/migrations/20261220000100_project_groups/migration.sql
+
             # Restart with new image — docker compose up -d already fails the
             # script (via set -e) if containers can't start, so no extra health
             # check is needed. Keeping the final command fast + quiet avoids a

@@ -22,6 +22,7 @@ export interface QuickAddOptions {
   status?: "PAID" | "PENDING";
   dueDate?: Date | null;
   projectIds?: string[];
+  userId?: string;
   excludeFromBudget?: boolean;
   description?: string | null;
   amountExpression?: string | null;
@@ -120,6 +121,9 @@ export async function createQuickAddExpense(
   // "iphone 600 12x" → create an installment plan (fixed-term recurring
   // template) instead of a single expense, and return installment 1.
   const amount = opts.amount ?? parsed.amount;
+  const group = opts.projectIds?.length && opts.userId
+    ? await (await import("./monthly-group")).monthlyGroup(workspace.id, opts.userId, opts.projectIds, amount)
+    : {};
   if (parsed.installmentMonths && amount > 0) {
     const { template } = await createInstallmentPlan({
       workspaceId: workspace.id,
@@ -179,6 +183,7 @@ export async function createQuickAddExpense(
       splitCount: opts.splitCount ?? null,
       splitData: opts.splitData ?? null,
       realAssetId: opts.realAssetId ?? null,
+      ...group,
       projects: projectIds.length > 0 ? { connect: projectIds.map((id) => ({ id })) } : undefined,
     },
     include: {

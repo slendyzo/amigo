@@ -1,5 +1,6 @@
 "use client";
 
+import ProjectGroup from "@/components/project-group";
 import { SplitRepaymentStatus } from "@/components/split-repayment-status";
 
 import { useState, useEffect, use } from "react";
@@ -30,6 +31,7 @@ type BankAccount = {
 };
 
 type ProjectItem = {
+  group?: import("@/types/models").Project["group"];
   id: string;
   name: string;
 };
@@ -83,6 +85,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
   const { id } = use(params);
   const router = useRouter();
   const t = useTranslations("projects");
+  const tg = useTranslations("projectGroup");
   const tExpenses = useTranslations("expenses");
   const tCommon = useTranslations("common");
   const tReceipts = useTranslations("receipts");
@@ -114,6 +117,8 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
     fetchProjects();
   }, [id]);
 
+  const shared = projects.find(p => p.id === id)?.group;
+  const [personal, showPersonal] = useState(false);
   const fetchProject = async () => {
     try {
       const response = await fetch(`/api/projects/${id}`);
@@ -286,14 +291,14 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         >
           <Sparkles className="h-[18px] w-[18px]" strokeWidth={1.8} />
         </button>
-        <button
+        {(!shared || (personal && shared.owner)) && <button
           onClick={() => setIsAddModalOpen(true)}
           aria-label={t("addExpense")}
           className={iconBtn}
           style={{ background: "var(--surface)", ...cardShadow, color: "var(--ink)" }}
         >
           <Plus className="h-[18px] w-[18px]" strokeWidth={1.8} />
-        </button>
+        </button>}
       </motion.header>
 
       {/* Status + description */}
@@ -312,6 +317,17 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           <span className="text-[12px]" style={{ color: "var(--ink-muted)" }}>{project.description}</span>
         )}
       </motion.div>
+
+      {shared && <div className="flex gap-1 rounded-2xl bg-[var(--surface-2)] p-1">
+        {[false, true].map(tab => <button key={String(tab)} aria-pressed={tab === personal}
+          onClick={() => showPersonal(tab)}
+          className="min-h-11 flex-1 rounded-xl px-3 text-sm font-medium text-[var(--ink-muted)] hover:text-[var(--ink)] aria-pressed:bg-[var(--surface)] aria-pressed:text-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)] transition-colors duration-300 ease-[var(--ease)]">
+          {tg(tab ? "personal" : "title")}
+        </button>)}
+      </div>}
+      {(!shared || !personal) && <ProjectGroup projectId={id} refresh={expenses} changed={() => { fetchExpenses(); fetchProjects(); }} />}
+
+      {(!shared || personal) && <>
 
       {/* Stat tiles */}
       <motion.div {...sectionMotion(2)} className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -511,6 +527,8 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           </div>
         )}
       </motion.div>
+
+      </>}
 
       {/* Add Expense Modal - Pre-select this project and exclude from budget */}
       <AddExpenseModal

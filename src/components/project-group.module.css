@@ -1,0 +1,158 @@
+.group,
+.editor {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  color: var(--ink);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.group {
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  border: 1px solid var(--line);
+}
+.brand {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.group h1 {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.group h2,
+.group h3 {
+  font-weight: 600;
+  font-size: 16px;
+}
+.group p,
+.group label,
+.editor label {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.group [role="alert"],
+.editor [role="alert"],
+.danger {
+  color: var(--negative);
+}
+.box,
+.bill {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.box {
+  background: var(--surface-2);
+  padding: 16px;
+  border-radius: 16px;
+}
+.bill,
+.entry {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.row,
+.actions,
+.group form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.actions {
+  justify-content: flex-start;
+}
+.group form {
+  align-items: flex-end;
+}
+.group label {
+  flex: 1 1 160px;
+}
+.group :is(input, select),
+.editor :is(input, select) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  padding: 8px 12px;
+  color: var(--ink);
+  font-size: 16px;
+}
+.editor :is(input, select),
+.group label input {
+  margin-top: 4px;
+}
+.group button,
+.primary,
+.danger {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.35s var(--ease),
+    opacity 0.35s var(--ease);
+}
+.group button {
+  color: var(--accent);
+}
+.group .primary,
+.primary {
+  color: var(--accent-fg);
+  background: var(--accent);
+}
+.group button:enabled:hover,
+.danger:hover {
+  background: var(--accent-faint);
+}
+.group .primary:enabled:hover,
+.primary:hover {
+  background: var(--accent);
+  opacity: 0.85;
+}
+.group button:disabled,
+.primary:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.group .share,
+.group .share:disabled {
+  justify-content: flex-start;
+  color: var(--ink);
+  font-weight: 500;
+  opacity: 1;
+  text-align: left;
+}
+.share span:last-child {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.group :focus-visible,
+.editor :focus-visible,
+.primary:focus-visible,
+.danger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (min-width: 640px) {
+  .group {
+    padding: 24px;
+  }
+}

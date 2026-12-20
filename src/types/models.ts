@@ -18,6 +18,7 @@ export type BankAccount = {
 };
 
 export type Project = {
+  group?: { owner: boolean; people: import("@/lib/project-group").Member[] } | null;
   id: string;
   name: string;
   isActive?: boolean;
@@ -28,6 +29,7 @@ export type ExpenseType = "SURVIVAL_FIXED" | "SURVIVAL_VARIABLE" | "LIFESTYLE" |
 export type ExpenseStatus = "PAID" | "PENDING";
 
 export type Expense = {
+  groupId?: string | null;
   id: string;
   name: string;
   amount: number;

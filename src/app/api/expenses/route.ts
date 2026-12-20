@@ -81,6 +81,7 @@ export async function GET(request: Request) {
           projectTotalMode: true,
           excludeFromBudget: true,
           imageUrls: true,
+          groupId: true,
           splitCount: true,
           splitData: true,
           description: true,
@@ -119,6 +120,13 @@ export async function POST(request: Request) {
     // Support both single projectId (legacy) and projectIds array
     const projectIdsToConnect: string[] = projectIds || (projectId ? [projectId] : []);
 
+    let group = {};
+    if (projectIdsToConnect.length && !quickAdd) {
+      try {
+        const { monthlyGroup } = await import("@/lib/monthly-group");
+        group = await monthlyGroup(workspace.id, context.userId, projectIdsToConnect, Number(amount), body.groupMembers);
+      } catch { return NextResponse.json({ error: "Invalid project split" }, { status: 400 }); }
+    }
     let expenseData: {
       name: string;
       amount: number;
@@ -135,6 +143,7 @@ export async function POST(request: Request) {
         status: status === "PENDING" ? "PENDING" : "PAID",
         dueDate: dueDate ? new Date(dueDate) : null,
         projectIds: projectIdsToConnect,
+        userId: context.userId,
         excludeFromBudget: excludeFromBudget || false,
         description: description || null,
         amountExpression: amountExpression || null,
@@ -237,6 +246,7 @@ export async function POST(request: Request) {
         splitData: validatedSplitData,
         description: description || null,
         realAssetId: typeof realAssetId === "string" && realAssetId ? realAssetId : null,
+        ...group,
         projects: projectIdsToConnect.length > 0
           ? { connect: projectIdsToConnect.map(id => ({ id })) }
           : undefined,
@@ -281,7 +291,7 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "Expense not found" }, { status: 404 });
     }
 
-    await prisma.expense.delete({ where: { id } });
+    await prisma.expense.delete({ where: { id, workspaceId: workspace.id, projects: { none: { group: { ownerId: { not: context.userId } } } } } });
 
     return NextResponse.json({ success: true });
   } catch (error) {

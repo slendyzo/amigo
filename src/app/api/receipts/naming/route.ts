@@ -21,7 +21,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Duplicate person assignment" }, { status: 400 });
     }
     const workspaceId = context.workspace.id;
-    const existing = await prisma.expense.findFirst({ where: { id: body.expenseId, workspaceId } });
+    const existing = await prisma.expense.findFirst({ where: { id: body.expenseId, workspaceId, projects: { none: { group: { ownerId: { not: context.userId } } } } } });
     if (!existing) return NextResponse.json({ error: "Expense not found" }, { status: 404 });
     if (existing.updatedAt.getTime() !== Date.parse(body.updatedAt)) return NextResponse.json({ error: "Conflict" }, { status: 409 });
     if (!existing.splitCount || existing.splitCount < 2 || existing.splitCount > 20 || assignments.length !== existing.splitCount - 1 || assignments.some(a => a.index >= existing.splitCount!)) {
@@ -39,6 +39,7 @@ export async function POST(request: Request) {
     people.forEach(person => { person.id ||= crypto.randomUUID(); });
     for (const assignment of assignments) {
       const person = saved.find(p => p.id === assignment.personId)!;
+      if (existing.groupId && people[assignment.index].label !== person.name) return NextResponse.json({ error: "Group member" }, { status: 409 });
       // Naming is deliberately independent of amount/repayment editing, including paid legacy rows.
       people[assignment.index] = { ...people[assignment.index], personId: person.id, label: person.name };
     }

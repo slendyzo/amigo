@@ -354,7 +354,45 @@ model Category {
 // PROJECTS (The "Casa" Model)
 // ============================================================================
 
+model ProjectGroup {
+  projectId String @id
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  ownerId String
+  people String @db.Text
+  token String? @unique
+  guests GuestBill[]
+  bills Expense[]
+  notes ProjectNote[]
+  updatedAt DateTime @updatedAt
+}
+
+model GuestBill {
+  monthlyDetails String? @db.Text // Private metadata retained when correcting the payer
+  id String @id @default(cuid())
+  groupId String
+  group ProjectGroup @relation(fields: [groupId], references: [projectId], onDelete: Cascade)
+  name String
+  amount Decimal @db.Decimal(12,2)
+  currency String
+  date DateTime
+  splitData String
+  updatedAt DateTime @updatedAt
+  @@index([groupId])
+}
+
+model ProjectNote {
+  groupId String
+  group ProjectGroup @relation(fields: [groupId], references: [projectId], onDelete: Cascade)
+  billId String
+  member String
+  text String
+  version DateTime
+  @@id([groupId, billId, member])
+}
+
 model Project {
+  ownerId String?
+  group ProjectGroup?
   id          String    @id @default(cuid())
   workspaceId String
   name        String    @db.VarChar(100) // e.g., "Casa", "Wedding", "Vacation"
@@ -387,6 +425,9 @@ enum ProjectTotalMode {
 }
 
 model Expense {
+  groupId String?
+  group ProjectGroup? @relation(fields: [groupId], references: [projectId], onDelete: SetNull)
+  @@index([groupId])
   id            String  @id @default(cuid())
   workspaceId   String
   bankAccountId String?

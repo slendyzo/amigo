@@ -257,7 +257,7 @@ export async function POST(request: Request) {
   await prisma.$transaction(
     validAssignments.map((a) =>
       prisma.expense.update({
-        where: { id: a.expenseId },
+        where: { id: a.expenseId, projects: { none: { group: { ownerId: { not: ctx.userId } } } } },
         data: { categoryId: a.categoryId, categorizedAt: new Date() },
       })
     )

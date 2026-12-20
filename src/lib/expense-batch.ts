@@ -108,6 +108,7 @@ export async function saveExpenseBatch(
   workspace: { id: string; defaultBankAccountId: string | null },
   expenses: BatchExpense[],
   convert: (amount: number, currency: string) => Promise<{ amountEur: number; exchangeRate: number }>,
+  userId?: string,
 ) {
   const ids = expenses.map(expense => screenshotExpenseId(workspace.id, expense.clientId));
   const lookup = {
@@ -145,7 +146,7 @@ export async function saveExpenseBatch(
     const [categories, accounts, projects, mappings] = await Promise.all([
       tx.category.findMany({ where: { workspaceId: workspace.id } }),
       tx.bankAccount.findMany({ where: { workspaceId: workspace.id, id: { in: accountIds } }, select: { id: true } }),
-      tx.project.findMany({ where: { workspaceId: workspace.id, id: { in: projectIds } }, select: { id: true } }),
+      tx.project.findMany({ where: { workspaceId: workspace.id, id: { in: projectIds } }, select: { id: true, group: { select: { people: true, ownerId: true, projectId: true } } } }),
       tx.keywordMapping.findMany({ where: { workspaceId: workspace.id } }),
     ]);
     if (categoryIds.some(id => !categories.some(category => category.id === id)) || accountIds.some(id => !accounts.some(account => account.id === id)) || projectIds.some(id => !projects.some(project => project.id === id))) throw new ExpenseBatchError("A category, account or project does not belong to the active workspace", 400, "INVALID_REFERENCE");
@@ -167,8 +168,17 @@ export async function saveExpenseBatch(
         categoryId = fallback.id;
       }
       const mappedType = match?.expenseType && TYPES.includes(match.expenseType as ExpenseType) ? match.expenseType as ExpenseType : "LIFESTYLE";
+      const linked = projects.filter(p => expense.projectIds.includes(p.id));
+      let group = {};
+      if (linked.some(p => p.group)) {
+        try {
+          const { resolveMonthlyGroup } = await import("./monthly-group");
+          group = resolveMonthlyGroup(linked, expense.projectIds, userId ?? "", expense.amount);
+        } catch { throw new ExpenseBatchError("Invalid group project"); }
+      }
       results.push(await tx.expense.create({
         data: {
+          ...group,
           id: ids[index], workspaceId: workspace.id, rawInput: fingerprint(expense),
           name: expense.name, merchant: expense.merchant, amount: expense.amount,
           currency: expense.currency, ...conversions[index], date: new Date(`${expense.date}T00:00:00.000Z`),

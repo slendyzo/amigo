@@ -26,8 +26,8 @@ function parseSelection(body: Record<string, unknown>, required: boolean): Selec
   return { ids: ids ? [...new Set(ids)] : undefined, days };
 }
 
-async function generate(workspaceId: string, months: string[], selection: Selection, automatic: boolean) {
-  const where = { workspaceId, isActive: true, ...(automatic ? { autoGenerate: true } : {}), ...(selection.ids ? { id: { in: selection.ids } } : {}) };
+async function generate(workspaceId: string, userId: string, months: string[], selection: Selection, automatic: boolean) {
+  const where = { workspaceId, projects: { none: { group: { ownerId: { not: userId } } } }, isActive: true, ...(automatic ? { autoGenerate: true } : {}), ...(selection.ids ? { id: { in: selection.ids } } : {}) };
   const templates = await prisma.recurringTemplate.findMany({ where, include: { projects: { select: { id: true } } } });
   // Resolve FX before holding a write transaction. Historical entries retain the
   // existing generator's current-rate conversion behavior.
@@ -91,7 +91,7 @@ export async function GET() {
     const context = await getActiveWorkspace();
     if (!context) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const months = [recurringMonthKey(new Date())];
-    const result = await generate(context.workspace.id, months, { days: new Map() }, true);
+    const result = await generate(context.workspace.id, context.userId, months, { days: new Map() }, true);
     return NextResponse.json({ success: true, ...result, months, message: result.generated ? `Auto-generated ${result.generated} expense(s) for this month` : "No missing automatic payments for this month" });
   } catch (error) {
     console.error("Auto-generate expenses error:", error);
@@ -114,7 +114,7 @@ export async function POST(request: Request) {
     } catch (error) {
       return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid request" }, { status: 400 });
     }
-    const result = await generate(context.workspace.id, months, selection, false);
+    const result = await generate(context.workspace.id, context.userId, months, selection, false);
     const month = months.length === 1 ? recurringDate(months[0], 1).toLocaleString("en", { month: "long", year: "numeric", timeZone: "UTC" }) : undefined;
     return NextResponse.json({ success: true, ...result, months, month, message: result.generated ? `Generated ${result.generated} expense(s) across ${months.length} month(s)` : "No missing eligible payments for the selected months" });
   } catch (error) {

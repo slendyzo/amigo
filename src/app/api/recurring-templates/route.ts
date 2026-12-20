@@ -41,6 +41,9 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     const { name, type, amount, currency, interval, dayOfMonth, categoryId, bankAccountId, autoGenerate, projectIds, excludeFromBudget, description } = body;
+    if (projectIds?.length && (await prisma.project.count({
+      where: { workspaceId: workspace.id, id: { in: projectIds }, OR: [{ group: null }, { group: { ownerId: context.userId } }] }
+    })) !== projectIds.length) return NextResponse.json({ error: "Invalid project" }, { status: 400 });
 
     if (!name) {
       return NextResponse.json({ error: "Name is required" }, { status: 400 });

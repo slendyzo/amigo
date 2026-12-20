@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getActiveWorkspace } from "@/lib/workspace";
+import { prisma } from "@/lib/db";
 import { createInstallmentPlan, monthlyInstallment } from "@/lib/installments";
 import { stripHtmlTags } from "@/lib/utils";
 
@@ -29,6 +30,9 @@ export async function POST(request: Request) {
       projectIds,
       excludeFromBudget,
     } = body;
+    if (projectIds?.length && (await prisma.project.count({
+      where: { workspaceId: workspace.id, id: { in: projectIds }, OR: [{ group: null }, { group: { ownerId: context.userId } }] }
+    })) !== projectIds.length) return NextResponse.json({ error: "Invalid project" }, { status: 400 });
 
     if (!name || typeof name !== "string" || !name.trim()) {
       return NextResponse.json({ error: "Name is required" }, { status: 400 });

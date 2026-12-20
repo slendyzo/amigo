@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     catch { return NextResponse.json({ error: "Invalid JSON", code: "INVALID_BATCH" }, { status: 400 }); }
     assertExpenseBatchWorkspace(body, context.workspace.id);
     const expenses = validateExpenseBatch(body);
-    const result = await saveExpenseBatch(prisma, context.workspace, expenses, convertToEur);
+    const result = await saveExpenseBatch(prisma, context.workspace, expenses, convertToEur, context.userId);
     return NextResponse.json({ expenses: result.expenses }, { status: result.replayed ? 200 : 201 });
   } catch (error) {
     if (error instanceof ExpenseBatchError) return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });

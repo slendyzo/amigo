@@ -9,6 +9,7 @@ import NudgeProjectCard from "@/components/nudge-project-card";
 import { Modal, ModalHeader, ModalBody, ModalFooter } from "@/components/ui/modal";
 
 type Project = {
+  canManage?: boolean;
   id: string;
   name: string;
   description: string | null;
@@ -58,6 +59,9 @@ export default function ProjectsPage() {
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
   // Form state
+  const g = useTranslations("projectGroup");
+  const [names, setNames] = useState("");
+  const [saveError, setSaveError] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [budget, setBudget] = useState("");
@@ -123,6 +127,8 @@ export default function ProjectsPage() {
     } else {
       resetForm();
     }
+    setNames("");
+    setSaveError(false);
     setIsModalOpen(true);
   };
 
@@ -133,6 +139,7 @@ export default function ProjectsPage() {
     try {
       const body = {
         name,
+        participants: !editingProject && names.trim() ? names.split(",") : undefined,
         description: description || null,
         budget: budget ? parseFloat(budget) : null,
         startDate: startDate || null,
@@ -152,9 +159,9 @@ export default function ProjectsPage() {
         setIsModalOpen(false);
         resetForm();
         fetchProjects();
-      }
-    } catch (error) {
-      console.error("Failed to save project:", error);
+      } else setSaveError(true);
+    } catch {
+      setSaveError(true);
     } finally {
       setIsSubmitting(false);
     }
@@ -368,7 +375,7 @@ export default function ProjectsPage() {
                 )}
 
                 {/* Action footer */}
-                <div
+                {project.canManage !== false && <div
                   className="mt-3.5 flex gap-1 border-t pt-3"
                   style={{ borderColor: "var(--line)" }}
                 >
@@ -398,7 +405,7 @@ export default function ProjectsPage() {
                     <Trash2 className="h-3.5 w-3.5" strokeWidth={1.8} />
                     {tCommon("delete")}
                   </button>
-                </div>
+                </div>}
               </motion.div>
             );
           })}
@@ -423,6 +430,7 @@ export default function ProjectsPage() {
 
         <ModalBody className="px-6 pb-0">
             <div className="space-y-4">
+              {saveError && <p role="alert">{g("error")}</p>}
               <div>
                 <label className="mb-1 block text-[13px] font-medium" style={{ color: "var(--ink-muted)" }}>{t("name")}</label>
                 <input
@@ -434,6 +442,11 @@ export default function ProjectsPage() {
                   style={inputStyle}
                 />
               </div>
+              {!editingProject && <label className="block text-[13px] text-[var(--ink-muted)]">
+                {g("participants")} &middot; {g("optional")}
+                <input value={names} onChange={e => setNames(e.target.value)} className="mt-1 mb-1 w-full rounded-[12px] px-4 py-3 text-sm focus:ring-2 focus:ring-[var(--accent)]" style={inputStyle} />
+                {g("names")}
+              </label>}
               <div>
                 <label className="mb-1 block text-[13px] font-medium" style={{ color: "var(--ink-muted)" }}>{t("description")}</label>
                 <textarea

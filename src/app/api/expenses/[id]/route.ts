@@ -113,7 +113,7 @@ export async function PUT(
 
     // Verify expense exists and belongs to workspace
     const existing = await prisma.expense.findFirst({
-      where: { id, workspaceId: workspace.id },
+      where: { id, workspaceId: workspace.id, projects: { none: { group: { ownerId: { not: context.userId } } } } },
     });
 
     if (!existing) {
@@ -193,6 +193,17 @@ export async function PUT(
       updateData.exchangeRate = exchangeRate;
     }
 
+    if (existing.groupId || projectIdsToSet?.length) {
+      try {
+        const { monthlyGroup } = await import("@/lib/monthly-group");
+        const group = await monthlyGroup(workspace.id, context.userId, projectIdsToSet ?? [existing.groupId!],
+          newAmount, body.groupMembers, existing);
+        Object.assign(updateData, group);
+      } catch (error) {
+        return NextResponse.json({ error: (error as Error).message }, { status: 400 });
+      }
+    }
+
     let projectCounting;
     try { projectCounting = projectCountingUpdate(body); }
     catch (error) { return NextResponse.json({ error: (error as Error).message }, { status: 400 }); }
@@ -239,14 +250,14 @@ export async function DELETE(
 
     // Verify expense exists and belongs to workspace
     const existing = await prisma.expense.findFirst({
-      where: { id, workspaceId: workspace.id },
+      where: { id, workspaceId: workspace.id, projects: { none: { group: { ownerId: { not: context.userId } } } } },
     });
 
     if (!existing) {
       return NextResponse.json({ error: "Expense not found" }, { status: 404 });
     }
 
-    await prisma.expense.delete({ where: { id } });
+    await prisma.expense.delete({ where: { id, workspaceId: workspace.id, updatedAt: existing.updatedAt } });
 
     return NextResponse.json({ success: true });
   } catch (error) {

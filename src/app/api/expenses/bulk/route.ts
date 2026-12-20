@@ -22,6 +22,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     const workspaceId = membership.workspaceId;
+    const writable = { projects: { none: { group: { ownerId: { not: session.user.id } } } } };
 
     // Get request body
     const body = await request.json().catch(() => ({}));
@@ -33,7 +34,7 @@ export async function DELETE(request: NextRequest) {
       const expenses = await prisma.expense.findMany({
         where: {
           id: { in: ids },
-          workspaceId,
+          workspaceId, ...writable,
         },
         select: { id: true },
       });
@@ -51,7 +52,7 @@ export async function DELETE(request: NextRequest) {
       await prisma.expense.deleteMany({
         where: {
           id: { in: validIds },
-          workspaceId,
+          workspaceId, ...writable,
         },
       });
 
@@ -72,12 +73,12 @@ export async function DELETE(request: NextRequest) {
 
     // Count expenses before deletion
     const count = await prisma.expense.count({
-      where: { workspaceId },
+      where: { workspaceId, ...writable },
     });
 
     // Delete all expenses for this workspace
     await prisma.expense.deleteMany({
-      where: { workspaceId },
+      where: { workspaceId, ...writable },
     });
 
     return NextResponse.json({
@@ -111,6 +112,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "No workspace found" }, { status: 404 });
     }
     const workspaceId = membership.workspaceId;
+    const writable = { projects: { none: { group: { ownerId: { not: session.user.id } } } } };
 
     const body = await request.json().catch(() => ({}));
     const { ids, realAssetId } = body as { ids?: unknown; realAssetId?: unknown };
@@ -142,7 +144,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     const result = await prisma.expense.updateMany({
-      where: { id: { in: validIds }, workspaceId },
+      where: { id: { in: validIds }, workspaceId, ...writable },
       data: { realAssetId },
     });
 

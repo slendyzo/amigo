@@ -69,7 +69,7 @@ export async function PUT(
 
     // Verify project exists and belongs to workspace
     const existing = await prisma.project.findFirst({
-      where: { id, workspaceId: workspace.id },
+      where: { id, workspaceId: workspace.id, OR: [{ ownerId: context.userId }, ...(workspace.ownerId === context.userId ? [{ ownerId: null }] : [])] },
     });
 
     if (!existing) {
@@ -111,7 +111,7 @@ export async function DELETE(
 
     // Verify project exists and belongs to workspace
     const existing = await prisma.project.findFirst({
-      where: { id, workspaceId: workspace.id },
+      where: { id, workspaceId: workspace.id, OR: [{ ownerId: context.userId }, ...(workspace.ownerId === context.userId ? [{ ownerId: null }] : [])] },
     });
 
     if (!existing) {

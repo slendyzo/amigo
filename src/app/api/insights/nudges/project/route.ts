@@ -187,7 +187,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   } else {
     // Verify existing project belongs to workspace
     const existing = await prisma.project.findFirst({
-      where: { id: projectId as string, workspaceId },
+      where: { id: projectId as string, workspaceId, group: null },
     });
     if (!existing) {
       return NextResponse.json({ error: "Project not found in workspace" }, { status: 403 });
@@ -199,7 +199,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   await prisma.$transaction(
     idsToTag.map((id) =>
       prisma.expense.update({
-        where: { id },
+        where: { id, projects: { none: { group: { isNot: null } } } },
         data: { projects: { connect: { id: resolvedProjectId } } },
       })
     )

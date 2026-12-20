@@ -59,7 +59,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { workspace } = await requirePermission("real_asset:update");
+    const { workspace, userId } = await requirePermission("real_asset:update");
     const { id } = await params;
 
     const owns = await prisma.realAsset.findFirst({
@@ -78,7 +78,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
 
     const result = await prisma.expense.updateMany({
-      where: { id: { in: ids }, workspaceId: workspace.id },
+      where: { id: { in: ids }, workspaceId: workspace.id, projects: { none: { group: { ownerId: { not: userId } } } } },
       data: { realAssetId: id },
     });
 

@@ -31,6 +31,7 @@ export async function POST() {
     const uncategorized = await prisma.expense.findMany({
       where: {
         workspaceId: workspace.id,
+        projects: { none: { group: { ownerId: { not: context.userId } } } },
         OR: [
           { categoryId: null },
           ...(uncategorizedCategory ? [{ categoryId: uncategorizedCategory.id }] : []),
